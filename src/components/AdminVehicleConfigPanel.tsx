@@ -205,7 +205,7 @@ export function AdminVehicleConfigPanel({
               Types de véhicules ({categories.length})
             </h2>
             <p className="text-xs text-[#667B83]">
-              Bajaja, Taxi, Moto et tout autre type ajouté par le Super Admin avec sa grille tarifaire en Ariary.
+              Bajaja, Taxi, Moto et tout autre type configuré avec sa grille tarifaire en Ariary.
             </p>
           </div>
           {isSuperAdmin && (

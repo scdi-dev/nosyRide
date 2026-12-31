@@ -10,6 +10,8 @@ import {
   Globe,
   Info,
   KeyRound,
+  Moon,
+  Sun,
   UserRound,
   X,
 } from 'lucide-react';
@@ -22,6 +24,7 @@ import {
   type SignupRoleOption,
   type VehicleCategory,
 } from '../services/api';
+import {useTheme} from '../context/ThemeContext';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface AuthViewProps {
@@ -156,6 +159,8 @@ export function AuthView({
   const [vehicleCategories, setVehicleCategories] = useState<VehicleCategory[]>([]);
   const [desiredVehicleType, setDesiredVehicleType] = useState('');
   const [desiredPlateNumber, setDesiredPlateNumber] = useState('');
+  const {isDark, toggleTheme} = useTheme();
+  const [driverLinkMode, setDriverLinkMode] = useState<'independent' | 'fleet'>('independent');
   const [fleetKey, setFleetKey] = useState('');
   const [companyName, setCompanyName] = useState('');
 
@@ -256,7 +261,10 @@ export function AuthView({
               licenseNumber: licenseNumber.trim(),
               desiredVehicleType: desiredVehicleType.trim() || undefined,
               desiredPlateNumber: desiredPlateNumber.trim().toUpperCase() || undefined,
-              fleetKey: fleetKey.trim().toUpperCase() || undefined,
+              fleetKey:
+                driverLinkMode === 'fleet'
+                  ? fleetKey.trim().toUpperCase() || undefined
+                  : undefined,
             }
           : accountType === 'FLEET_MANAGER'
             ? {
@@ -703,16 +711,61 @@ export function AuthView({
               className="h-[48px] w-full rounded-xl border border-[#CBD6DA] bg-white px-3.5 text-sm uppercase placeholder:normal-case placeholder:text-[#667B83] focus:border-[#043F46] focus:outline-none focus:ring-2 focus:ring-[#043F46]/15"
             />
           </div>
-          <div className="relative">
-            <KeyRound className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667B83]" />
-            <input
-              type="text"
-              value={fleetKey}
-              onChange={(e) => setFleetKey(e.target.value.toUpperCase())}
-              placeholder="Clé de flotte (facultatif, ex: NRF-XXXXXXXX)"
-              maxLength={20}
-              className="h-[48px] w-full rounded-xl border border-[#CBD6DA] bg-white ps-10 pe-3.5 font-mono text-sm uppercase placeholder:font-sans placeholder:normal-case placeholder:text-[#667B83] focus:border-[#043F46] focus:outline-none focus:ring-2 focus:ring-[#043F46]/15"
-            />
+          <div className="space-y-2 rounded-xl border border-[#DCE6E9] bg-white p-2.5">
+            <p className="text-[11px] font-semibold text-[#0F2027]">
+              Statut d’affiliation
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDriverLinkMode('independent');
+                  setFleetKey('');
+                }}
+                className={`rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                  driverLinkMode === 'independent'
+                    ? 'border-[#043F46] bg-[#043F46] text-white'
+                    : 'border-[#DCE6E9] bg-[#F4F7F8] text-[#354A52] hover:bg-[#EAF0F2]'
+                }`}
+              >
+                Indépendant
+              </button>
+              <button
+                type="button"
+                onClick={() => setDriverLinkMode('fleet')}
+                className={`rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                  driverLinkMode === 'fleet'
+                    ? 'border-[#043F46] bg-[#043F46] text-white'
+                    : 'border-[#DCE6E9] bg-[#F4F7F8] text-[#354A52] hover:bg-[#EAF0F2]'
+                }`}
+              >
+                Lié à une flotte
+              </button>
+            </div>
+            {driverLinkMode === 'fleet' ? (
+              <div className="space-y-1.5 pt-1">
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667B83]" />
+                  <input
+                    type="text"
+                    value={fleetKey}
+                    onChange={(e) => setFleetKey(e.target.value.toUpperCase())}
+                    placeholder="Code PIN de liaison (ex: NRF-XXXXXXXX)"
+                    maxLength={20}
+                    className="h-[46px] w-full rounded-xl border border-[#CBD6DA] bg-white ps-10 pe-3.5 font-mono text-sm uppercase placeholder:font-sans placeholder:normal-case placeholder:text-[#667B83] focus:border-[#043F46] focus:outline-none focus:ring-2 focus:ring-[#043F46]/15"
+                  />
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#51666F]">
+                  Votre demande sera envoyée au gestionnaire de flotte : la liaison deviendra
+                  active uniquement après sa validation.
+                </p>
+              </div>
+            ) : (
+              <p className="text-[11px] leading-relaxed text-[#51666F]">
+                Vous travaillerez en indépendant. Vous pourrez toujours demander à rejoindre
+                une flotte plus tard depuis votre espace chauffeur.
+              </p>
+            )}
           </div>
           <p className="text-[11px] leading-relaxed text-[#51666F]">
             Votre profil chauffeur sera vérifié et relié à un véhicule par
@@ -996,23 +1049,34 @@ export function AuthView({
               <Info className="h-6 w-6 stroke-[1.7]" />
             </button>
 
-            <label className="relative inline-flex h-[44px] items-center gap-2 rounded-full border border-[#D4DFE2] bg-white px-4 text-sm font-semibold text-[#043F46] transition-colors hover:bg-[#F4F7F8]">
-              <Globe className="h-4 w-4 text-[#0E7C94] shrink-0" aria-hidden="true" />
-              <LangFlag code={lang} />
-              <span className="tracking-wide">{LANG_BADGE[lang]}</span>
-              <select
-                value={lang}
-                onChange={(e) => onLangChange(e.target.value as LanguageCode)}
-                aria-label="Language"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Activer le thème clair' : 'Activer le thème sombre'}
+                title={isDark ? 'Thème clair' : 'Thème sombre'}
+                className="flex h-[44px] w-[44px] items-center justify-center rounded-full border border-[#D4DFE2] bg-white text-[#043F46] transition-colors hover:bg-[#F4F7F8]"
               >
-                {visibleLanguages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.nativeName}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+              <label className="relative inline-flex h-[44px] items-center gap-2 rounded-full border border-[#D4DFE2] bg-white px-4 text-sm font-semibold text-[#043F46] transition-colors hover:bg-[#F4F7F8]">
+                <Globe className="h-4 w-4 text-[#0E7C94] shrink-0" aria-hidden="true" />
+                <LangFlag code={lang} />
+                <span className="tracking-wide">{LANG_BADGE[lang]}</span>
+                <select
+                  value={lang}
+                  onChange={(e) => onLangChange(e.target.value as LanguageCode)}
+                  aria-label="Language"
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                >
+                  {visibleLanguages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
 
           <div className="flex flex-1 flex-col items-center justify-center py-8">
@@ -1072,23 +1136,34 @@ export function AuthView({
                 nosyRide
               </span>
             </div>
-            <label className="relative inline-flex h-[38px] items-center gap-1.5 rounded-full border border-[#D4DFE2] bg-white px-3 text-xs font-semibold text-[#043F46]">
-              <Globe className="h-3.5 w-3.5 text-[#0E7C94]" aria-hidden="true" />
-              <LangFlag code={lang} />
-              <span>{LANG_BADGE[lang]}</span>
-              <select
-                value={lang}
-                onChange={(e) => onLangChange(e.target.value as LanguageCode)}
-                aria-label="Language"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Activer le thème clair' : 'Activer le thème sombre'}
+                title={isDark ? 'Thème clair' : 'Thème sombre'}
+                className="flex h-[38px] w-[38px] items-center justify-center rounded-full border border-[#D4DFE2] bg-white text-[#043F46] transition-colors hover:bg-[#F4F7F8]"
               >
-                {visibleLanguages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.nativeName}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+              <label className="relative inline-flex h-[38px] items-center gap-1.5 rounded-full border border-[#D4DFE2] bg-white px-3 text-xs font-semibold text-[#043F46]">
+                <Globe className="h-3.5 w-3.5 text-[#0E7C94]" aria-hidden="true" />
+                <LangFlag code={lang} />
+                <span>{LANG_BADGE[lang]}</span>
+                <select
+                  value={lang}
+                  onChange={(e) => onLangChange(e.target.value as LanguageCode)}
+                  aria-label="Language"
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                >
+                  {visibleLanguages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
 
           <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-6">
@@ -1120,6 +1195,15 @@ export function AuthView({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Activer le thème clair' : 'Activer le thème sombre'}
+                title={isDark ? 'Thème clair' : 'Thème sombre'}
+                className="flex min-h-[40px] w-[40px] items-center justify-center rounded-full border border-[#DCE6E9] bg-[#F4F7F8] text-[#0F2027] transition-colors hover:border-[#043F46]/40"
+              >
+                {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
               <label className="relative inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#DCE6E9] bg-[#F4F7F8] px-3.5 text-xs font-medium text-[#0F2027] transition-colors hover:border-[#043F46]/40">
                 <Globe className="h-3.5 w-3.5 text-[#51666F]" aria-hidden="true" />
                 <LangFlag code={lang} />

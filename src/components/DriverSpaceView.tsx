@@ -19,6 +19,7 @@ import {
 import {supabase} from '../lib/supabase';
 import {
   acceptBooking,
+  driverCancelFleetRequest,
   driverLinkFleetByKey,
   driverUnlinkFleet,
   getAvailableBookings,
@@ -79,6 +80,7 @@ export function DriverSpaceView({
   const [plateNumber, setPlateNumber] = useState('');
   const [editingSheet, setEditingSheet] = useState(false);
 
+  const [fleetModeChoice, setFleetModeChoice] = useState<'independent' | 'fleet'>('independent');
   const [fleetKeyInput, setFleetKeyInput] = useState('');
   const [fleetBusy, setFleetBusy] = useState(false);
   const [confirmUnlinkFleet, setConfirmUnlinkFleet] = useState(false);
@@ -236,7 +238,10 @@ export function DriverSpaceView({
     e.preventDefault();
     const clean = fleetKeyInput.trim().toUpperCase();
     if (!clean) {
-      setNotice({type: 'err', text: 'Veuillez saisir la clé fournie par votre gestionnaire.'});
+      setNotice({
+        type: 'err',
+        text: 'Veuillez saisir le code PIN fourni par votre gestionnaire de flotte.',
+      });
       return;
     }
     setFleetBusy(true);
@@ -247,12 +252,37 @@ export function DriverSpaceView({
       setFleetKeyInput('');
       setNotice({
         type: 'ok',
-        text: `Vous êtes désormais lié à ${updated.fleet_manager?.company_name || updated.fleet_manager?.name || 'cette flotte'}.`,
+        text: `Demande envoyée à ${
+          updated.pending_fleet_request?.company_name ||
+          updated.pending_fleet_request?.manager_name ||
+          'ce gestionnaire de flotte'
+        }. En attente de validation.`,
       });
     } catch (err) {
       setNotice({
         type: 'err',
-        text: formatUserError(err, 'Impossible de lier cette clé de flotte.'),
+        text: formatUserError(err, 'Impossible d’envoyer cette demande de liaison.'),
+      });
+    } finally {
+      setFleetBusy(false);
+    }
+  };
+
+  const handleCancelFleetRequest = async () => {
+    setFleetBusy(true);
+    setNotice(null);
+    try {
+      const updated = await driverCancelFleetRequest();
+      setProfile(updated);
+      setFleetModeChoice('independent');
+      setNotice({
+        type: 'ok',
+        text: 'Demande de liaison annulée. Vous restez chauffeur indépendant.',
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: formatUserError(err, 'Impossible d’annuler cette demande.'),
       });
     } finally {
       setFleetBusy(false);
@@ -266,6 +296,7 @@ export function DriverSpaceView({
       const updated = await driverUnlinkFleet();
       setProfile(updated);
       setConfirmUnlinkFleet(false);
+      setFleetModeChoice('independent');
       setNotice({
         type: 'ok',
         text: 'Vous êtes désormais chauffeur indépendant.',
@@ -534,18 +565,22 @@ export function DriverSpaceView({
         </div>
       )}
 
-      {/* Liaison facultative à un seul gestionnaire de flotte via sa clé permanente */}
-      <section className="rounded-3xl border border-[#DCE6E9] bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Statut d'affiliation : Indépendant ou lié à un seul gestionnaire de flotte via code PIN validé */}
+      <section className="rounded-3xl border border-[#DCE6E9] bg-white p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF6F7] text-[#0B3138]">
               <Building2 className="h-5 w-5" />
             </div>
             <div>
               <h2 className="font-display text-sm font-bold text-[#0F2027]">
-                Gestionnaire de flotte
+                Affiliation Flotte
                 <span className="ms-2 rounded-full bg-[#F2F5F6] px-2 py-0.5 text-[10px] font-semibold text-[#51666F]">
-                  Facultatif
+                  {profile.fleet_manager
+                    ? 'Lié & validé'
+                    : profile.pending_fleet_request
+                      ? 'En attente de validation'
+                      : 'Indépendant'}
                 </span>
               </h2>
               {profile.fleet_manager ? (
@@ -554,17 +589,28 @@ export function DriverSpaceView({
                   <strong className="text-[#0F2027]">
                     {profile.fleet_manager.company_name || profile.fleet_manager.name}
                   </strong>
-                  {profile.fleet_manager.company_name && profile.fleet_manager.name
-                    ? ` (${profile.fleet_manager.name})`
-                    : ''}
                   {profile.fleet_manager.phone
                     ? ` · ${profile.fleet_manager.phone}`
                     : ''}
+                  {typeof profile.fleet_payouts_total === 'number' &&
+                  profile.fleet_payouts_total > 0
+                    ? ` · Versements reçus : ${formatMGA(profile.fleet_payouts_total)}`
+                    : ''}
+                </p>
+              ) : profile.pending_fleet_request ? (
+                <p className="mt-0.5 text-xs text-[#8A5A00]">
+                  Votre demande avec le code PIN{' '}
+                  <span className="font-mono font-bold">
+                    {profile.pending_fleet_request.fleet_key}
+                  </span>{' '}
+                  ({profile.pending_fleet_request.company_name ||
+                    profile.pending_fleet_request.manager_name}
+                  ) attend la validation du gestionnaire de flotte.
                 </p>
               ) : (
                 <p className="mt-0.5 text-xs text-[#667B83]">
-                  Chauffeur indépendant. Entrez la clé de votre gestionnaire pour vous
-                  lier à sa flotte (un seul gestionnaire à la fois).
+                  Indiquez si vous travaillez en indépendant ou si vous êtes rattaché à un
+                  gestionnaire de flotte (un seul gestionnaire maximum).
                 </p>
               )}
             </div>
@@ -599,34 +645,79 @@ export function DriverSpaceView({
                 Se détacher
               </button>
             )
-          ) : (
-            <form
-              onSubmit={(e) => void handleLinkFleet(e)}
-              className="flex w-full items-center gap-2 sm:w-auto"
+          ) : profile.pending_fleet_request ? (
+            <button
+              type="button"
+              disabled={fleetBusy}
+              onClick={() => void handleCancelFleetRequest()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#D4A09B] px-3.5 text-xs font-semibold text-[#9A2C22] hover:bg-[#FDF4F3] disabled:opacity-50"
             >
-              <div className="relative flex-1 sm:w-48">
-                <KeyRound className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#667B83]" />
-                <input
-                  type="text"
-                  value={fleetKeyInput}
-                  onChange={(e) => setFleetKeyInput(e.target.value.toUpperCase())}
-                  placeholder="NRF-XXXXXXXX"
-                  maxLength={20}
-                  aria-label="Clé de flotte"
-                  className="h-10 w-full rounded-xl border border-[#CBD6DA] bg-white ps-8 pe-3 font-mono text-xs uppercase placeholder:normal-case placeholder:font-sans placeholder:text-[#667B83] focus:border-[#0B3138] focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={fleetBusy || !fleetKeyInput.trim()}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0B3138] px-4 text-xs font-semibold text-white hover:bg-[#12454E] disabled:opacity-50"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                {fleetBusy ? 'Liaison…' : 'Lier'}
-              </button>
-            </form>
-          )}
+              Annuler la demande
+            </button>
+          ) : null}
         </div>
+
+        {/* Sélecteur clair Indépendant / Lié à une flotte */}
+        {!profile.fleet_manager && !profile.pending_fleet_request && (
+          <div className="space-y-3 border-t border-[#EEF2F3] pt-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setFleetModeChoice('independent')}
+                aria-pressed={fleetModeChoice === 'independent'}
+                className={`flex items-center justify-between rounded-2xl border px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
+                  fleetModeChoice === 'independent'
+                    ? 'border-[#043F46] bg-[#EEF6F7] text-[#043F46]'
+                    : 'border-[#DCE6E9] text-[#51666F] hover:bg-[#F4F7F8]'
+                }`}
+              >
+                <span>Chauffeur indépendant</span>
+                {fleetModeChoice === 'independent' && <Check className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFleetModeChoice('fleet')}
+                aria-pressed={fleetModeChoice === 'fleet'}
+                className={`flex items-center justify-between rounded-2xl border px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
+                  fleetModeChoice === 'fleet'
+                    ? 'border-[#0B3138] bg-[#EEF6F7] text-[#0B3138]'
+                    : 'border-[#DCE6E9] text-[#51666F] hover:bg-[#F4F7F8]'
+                }`}
+              >
+                <span>Lié à un gestionnaire de flotte</span>
+                {fleetModeChoice === 'fleet' && <Check className="h-4 w-4" />}
+              </button>
+            </div>
+
+            {fleetModeChoice === 'fleet' && (
+              <form
+                onSubmit={(e) => void handleLinkFleet(e)}
+                className="flex flex-col gap-2 sm:flex-row sm:items-center"
+              >
+                <div className="relative flex-1">
+                  <KeyRound className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#667B83]" />
+                  <input
+                    type="text"
+                    value={fleetKeyInput}
+                    onChange={(e) => setFleetKeyInput(e.target.value.toUpperCase())}
+                    placeholder="Code PIN de liaison (ex: NRF-XXXXXXXX)"
+                    maxLength={20}
+                    aria-label="Code PIN de liaison flotte"
+                    className="h-10 w-full rounded-xl border border-[#CBD6DA] bg-white ps-8 pe-3 font-mono text-xs uppercase placeholder:font-sans placeholder:normal-case placeholder:text-[#667B83] focus:border-[#0B3138] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={fleetBusy || !fleetKeyInput.trim()}
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#0B3138] px-4 text-xs font-semibold text-white hover:bg-[#12454E] disabled:opacity-50"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {fleetBusy ? 'Envoi…' : 'Envoyer la demande'}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Édition fiche chauffeur + champs personnalisés configurés par Super Admin */}

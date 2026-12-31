@@ -337,6 +337,8 @@ export interface DriverProfile {
   category_label: string | null;
   category_icon?: VehicleIconKey | null;
   fleet_manager?: LinkedFleetManager | null;
+  pending_fleet_request?: PendingFleetRequest | null;
+  fleet_payouts_total?: number;
   vehicle: {
     id: string;
     brand: string;
@@ -344,6 +346,16 @@ export interface DriverProfile {
     color: string;
     plate_number: string;
   } | null;
+}
+
+export interface PendingFleetRequest {
+  id: string;
+  fleet_manager_id: string;
+  company_name: string;
+  manager_name: string;
+  fleet_key: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  created_at: string;
 }
 
 export interface LinkedFleetManager {
@@ -366,10 +378,13 @@ export interface FleetDashboardStats {
   online_drivers: number;
   busy_drivers: number;
   offline_drivers: number;
+  pending_requests_count?: number;
+  vehicles_count?: number;
   total_rides: number;
   today_rides: number;
   gross_revenue: number;
   net_earnings: number;
+  total_payouts?: number;
 }
 
 export interface FleetDriverRecord {
@@ -393,16 +408,72 @@ export interface FleetDriverRecord {
   today_rides: number;
   gross_revenue: number;
   net_earnings: number;
+  total_payouts?: number;
   lat: number | null;
   lng: number | null;
   is_available: boolean;
   location_updated_at: string | null;
 }
 
+export interface FleetLinkRequestRecord {
+  id: string;
+  driver_id: string;
+  driver_name: string;
+  email: string;
+  phone: string | null;
+  avatar_url: string | null;
+  license_number: string;
+  is_verified: boolean;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  note: string;
+  created_at: string;
+}
+
+export interface FleetVehicleRecord {
+  id: string;
+  category_id: string;
+  category_label: string;
+  category_icon?: VehicleIconKey | null;
+  plate_number: string;
+  brand: string;
+  model: string;
+  color: string;
+  status: 'active' | 'maintenance' | 'inactive';
+  driver_id: string | null;
+  driver_name: string | null;
+  created_at: string;
+}
+
+export type FleetPayoutMethod =
+  | 'cash'
+  | 'mvola'
+  | 'orange_money'
+  | 'airtel_money'
+  | 'bank_transfer';
+
+export type FleetPayoutStatus = 'recorded' | 'confirmed' | 'cancelled';
+
+export interface FleetPayoutRecord {
+  id: string;
+  driver_id?: string;
+  driver_name?: string;
+  amount: number;
+  currency: string;
+  payment_method: FleetPayoutMethod;
+  reference: string;
+  note: string;
+  status: FleetPayoutStatus;
+  paid_at: string;
+  created_at: string;
+}
+
 export interface FleetDashboardData {
   manager: FleetManagerInfo;
   stats: FleetDashboardStats;
   drivers: FleetDriverRecord[];
+  pending_requests?: FleetLinkRequestRecord[];
+  vehicles?: FleetVehicleRecord[];
+  payouts?: FleetPayoutRecord[];
 }
 
 export interface FleetDriverRide {
@@ -418,6 +489,31 @@ export interface FleetDriverRide {
   category_label: string;
   created_at: string;
   completed_at: string | null;
+}
+
+export interface FleetDriverActivity {
+  rides: FleetDriverRide[];
+  payouts: FleetPayoutRecord[];
+}
+
+export interface LiveUserLocation {
+  id: string;
+  name: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string | null;
+  avatar_url: string | null;
+  role: UserRoleCode;
+  profile_status: 'active' | 'deactivated';
+  driver_status: DriverAvailabilityStatus | null;
+  vehicle_type: string | null;
+  vehicle_plate: string | null;
+  lat: number;
+  lng: number;
+  accuracy_m: number | null;
+  speed_kmh: number | null;
+  updated_at: string;
 }
 
 export interface DriverStats {

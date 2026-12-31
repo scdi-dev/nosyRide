@@ -7,10 +7,14 @@ import {
   Home,
   LayoutDashboard,
   LogOut,
+  Moon,
   ShieldCheck,
+  Sun,
   User,
 } from 'lucide-react';
 import {useAuth} from './context/AuthContext';
+import {useTheme} from './context/ThemeContext';
+import {usePresenceLocation} from './hooks/usePresenceLocation';
 import {AuthView} from './components/AuthView';
 import {ClientHomeView} from './components/ClientHomeView';
 import {HistoryView} from './components/HistoryView';
@@ -47,10 +51,14 @@ export default function App() {
     updatePassword,
   } = useAuth();
 
+  const {isDark, toggleTheme} = useTheme();
   const [lang, setLang] = useState<LanguageCode>('fr');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
   const [focusBookingId, setFocusBookingId] = useState<string | null>(null);
   const [initializedUserId, setInitializedUserId] = useState<string | null>(null);
+
+  // Partage discret de la position GPS pour la carte temps réel Admin / Super Admin
+  usePresenceLocation(context?.profile.id, Boolean(session && context));
 
   const t = TRANSLATIONS[lang];
 
@@ -273,6 +281,19 @@ export default function App() {
                 ))}
               </select>
             </label>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Passer au thème clair' : 'Passer au thème sombre'}
+              title={isDark ? 'Thème clair' : 'Thème sombre'}
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+                isDarkHeader
+                  ? 'border-white/20 bg-white/10 text-amber-300 hover:bg-white/20'
+                  : 'border-[#DCE6E9] bg-[#F4F7F8] text-[#043F46] hover:bg-[#EEF6F7]'
+              }`}
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <div className="hidden lg:block">
               <PWAInstallButton variant="compact" />
             </div>

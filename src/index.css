@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-display: "Outfit", system-ui, -apple-system, sans-serif;
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
@@ -26,6 +28,13 @@
     overscroll-behavior-y: none;
   }
 
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #0B1418;
+    color: #E7F0F2;
+  }
+
   h1,
   h2,
   h3,
@@ -37,6 +46,98 @@
   a,
   [role="button"] {
     touch-action: manipulation;
+  }
+}
+
+/* Harmonisation globale du thème sombre sur tous les écrans nosyRide */
+@layer utilities {
+  .dark .bg-white {
+    background-color: #122027 !important;
+  }
+  .dark .bg-white\/95 {
+    background-color: rgba(18, 32, 39, 0.94) !important;
+  }
+  .dark .bg-white\/85 {
+    background-color: rgba(18, 32, 39, 0.86) !important;
+  }
+  .dark .bg-\[\#F4F7F8\],
+  .dark .bg-\[\#EFF3F5\],
+  .dark .bg-\[\#ECF2F4\],
+  .dark .bg-\[\#EAEFF1\],
+  .dark .bg-\[\#F2F5F6\],
+  .dark .bg-\[\#F1F5F6\] {
+    background-color: #0B1418 !important;
+  }
+  .dark .bg-\[\#EEF6F7\] {
+    background-color: #17303A !important;
+  }
+  .dark .bg-\[\#E8F6EE\],
+  .dark .bg-\[\#EEF8F2\] {
+    background-color: rgba(20, 92, 53, 0.28) !important;
+  }
+  .dark .bg-\[\#FDF4F3\],
+  .dark .bg-\[\#FDECEB\] {
+    background-color: rgba(154, 44, 34, 0.26) !important;
+  }
+  .dark .bg-\[\#FFF9EB\],
+  .dark .bg-\[\#FFFBEB\] {
+    background-color: rgba(180, 120, 15, 0.22) !important;
+  }
+  .dark .text-\[\#0F2027\] {
+    color: #EAF2F4 !important;
+  }
+  .dark .text-\[\#51666F\],
+  .dark .text-\[\#354A52\] {
+    color: #A9BEC5 !important;
+  }
+  .dark .text-\[\#667B83\] {
+    color: #8CA3AC !important;
+  }
+  .dark .text-\[\#043F46\],
+  .dark .text-\[\#0B3138\] {
+    color: #5ED1E5 !important;
+  }
+  .dark .text-\[\#145C35\],
+  .dark .text-\[\#155C34\] {
+    color: #7AE2A8 !important;
+  }
+  .dark .text-\[\#9F2E24\],
+  .dark .text-\[\#9A2C22\] {
+    color: #FCA5A5 !important;
+  }
+  .dark .text-\[\#6E4D08\],
+  .dark .text-\[\#8A5A00\] {
+    color: #FCD34D !important;
+  }
+  .dark .border-\[\#DCE6E9\],
+  .dark .border-\[\#D5E1E5\],
+  .dark .border-\[\#EEF2F3\],
+  .dark .border-\[\#CBD6DA\] {
+    border-color: #243942 !important;
+  }
+  .dark .divide-\[\#EEF2F3\] > :not(:first-child) {
+    border-color: #243942 !important;
+  }
+  .dark input,
+  .dark select,
+  .dark textarea {
+    background-color: #0E1B21;
+    color: #EAF2F4;
+    border-color: #2B424D;
+  }
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #7D959E;
+  }
+  .dark option {
+    background-color: #122027;
+    color: #EAF2F4;
+  }
+  .dark .hover\:bg-\[\#F4F7F8\]:hover,
+  .dark .hover\:bg-\[\#EEF6F7\]:hover,
+  .dark .hover\:bg-\[\#F1F5F6\]:hover,
+  .dark .hover\:bg-\[\#F2F5F6\]:hover {
+    background-color: #1B313B !important;
   }
 }
 

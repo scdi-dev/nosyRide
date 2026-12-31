@@ -3,27 +3,17 @@ import "dotenv/config";
 import express from "express";
 import fs from "fs";
 import path from "path";
-import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 var __filename = fileURLToPath(import.meta.url);
 var __dirname = path.dirname(__filename);
 var PORT = Number(process.env.PORT) || 3e3;
-var IS_PROD = process.env.NODE_ENV === "production";
-var MAPS_API_KEY = process.env.NOSYRIDE_MAPS_API_KEY || "";
-var PAYMENT_API_KEY = process.env.NOSYRIDE_PAYMENT_API_KEY || "";
+var IS_PROD = process.env.NODE_ENV === "production" || path.basename(__filename) === "server.js" || path.basename(process.argv[1] || "") === "server.js";
 var GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 var aiClient = GEMINI_API_KEY ? new GoogleGenAI({
   apiKey: GEMINI_API_KEY,
   httpOptions: { headers: { "User-Agent": "aistudio-build" } }
 }) : null;
-var ALLOWED_VEHICLES = /* @__PURE__ */ new Set(["tuktuk", "confort", "suv", "moto"]);
-var ALLOWED_PAYMENTS = /* @__PURE__ */ new Set([
-  "cash",
-  "mvola",
-  "orange_money",
-  "airtel_money"
-]);
 var CITIES = [
   {
     id: "nosy-be",
@@ -332,74 +322,6 @@ var VEHICLE_SPECS = {
     baseEta: 2
   }
 };
-var DRIVERS_BY_VEHICLE = {
-  tuktuk: [
-    {
-      name: "Hery Randria",
-      rating: 4.9,
-      trips: 1240,
-      vehicleModel: "Bajaj RE \xB7 Jaune & Blanc",
-      plateNumber: "2418 TBA",
-      phoneMask: "+261 34 \u2022\u2022 \u2022\u2022 812"
-    },
-    {
-      name: "Faly Rakoto",
-      rating: 4.8,
-      trips: 890,
-      vehicleModel: "TVS King \xB7 Bleu Lagon",
-      plateNumber: "5190 WWT",
-      phoneMask: "+261 32 \u2022\u2022 \u2022\u2022 405"
-    }
-  ],
-  confort: [
-    {
-      name: "Miora Rasoa",
-      rating: 4.9,
-      trips: 1680,
-      vehicleModel: "Hyundai Grand i10 \xB7 Argent",
-      plateNumber: "8842 TBM",
-      phoneMask: "+261 34 \u2022\u2022 \u2022\u2022 193"
-    },
-    {
-      name: "Tojo Andriana",
-      rating: 4.8,
-      trips: 940,
-      vehicleModel: "Toyota Corolla \xB7 Blanche",
-      plateNumber: "3371 TAB",
-      phoneMask: "+261 33 \u2022\u2022 \u2022\u2022 620"
-    }
-  ],
-  suv: [
-    {
-      name: "Jao Sylvain",
-      rating: 5,
-      trips: 720,
-      vehicleModel: "Toyota Prado \xB7 Gris Ardoise",
-      plateNumber: "6604 WWT",
-      phoneMask: "+261 34 \u2022\u2022 \u2022\u2022 944"
-    },
-    {
-      name: "Liva Ratsima",
-      rating: 4.9,
-      trips: 580,
-      vehicleModel: "Hyundai H1 Van \xB7 Blanc",
-      plateNumber: "1193 TBM",
-      phoneMask: "+261 32 \u2022\u2022 \u2022\u2022 718"
-    }
-  ],
-  moto: [
-    {
-      name: "Naina Be",
-      rating: 4.9,
-      trips: 640,
-      vehicleModel: "Yamaha DT 125 \xB7 Rouge",
-      plateNumber: "7741 TBA",
-      phoneMask: "+261 34 \u2022\u2022 \u2022\u2022 311"
-    }
-  ]
-};
-var MAX_RIDES = 200;
-var ridesStore = /* @__PURE__ */ new Map();
 function findCity(cityId) {
   return CITIES.find((c) => c.id === cityId);
 }
@@ -456,17 +378,6 @@ function computeEstimate(city, pickup, dropoff) {
     generatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
-function computeDynamicStatus(ride) {
-  if (ride.status === "cancelled" || ride.status === "completed") {
-    return ride.status;
-  }
-  const elapsedSec = (Date.now() - new Date(ride.createdAt).getTime()) / 1e3;
-  if (elapsedSec < 3) return "searching";
-  if (elapsedSec < 12) return "assigned";
-  if (elapsedSec < 24) return "arriving";
-  if (elapsedSec < 45) return "in_progress";
-  return "completed";
-}
 function isValidCityId(value) {
   return typeof value === "string" && CITIES.some((c) => c.id === value);
 }
@@ -484,8 +395,6 @@ async function startServer() {
       ok: true,
       service: "nosyride-api",
       externalProviders: {
-        mapsConfigured: Boolean(MAPS_API_KEY),
-        paymentsConfigured: Boolean(PAYMENT_API_KEY),
         aiConfigured: Boolean(aiClient)
       },
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
@@ -624,109 +533,36 @@ async function startServer() {
     }
     res.json(computeEstimate(city, pickup, dropoff));
   });
-  app.post("/api/rides", (req, res) => {
-    const { cityId, pickupId, dropoffId, vehicleType, paymentMethod, note } = req.body ?? {};
-    if (!isValidCityId(cityId)) {
-      res.status(400).json({ error: "Ville invalide." });
-      return;
-    }
-    if (typeof pickupId !== "string" || typeof dropoffId !== "string") {
-      res.status(400).json({ error: "Points de trajet invalides." });
-      return;
-    }
-    if (pickupId === dropoffId) {
-      res.status(400).json({
-        error: "Veuillez choisir une destination diff\xE9rente du d\xE9part."
-      });
-      return;
-    }
-    if (typeof vehicleType !== "string" || !ALLOWED_VEHICLES.has(vehicleType)) {
-      res.status(400).json({ error: "Cat\xE9gorie de v\xE9hicule invalide." });
-      return;
-    }
-    if (typeof paymentMethod !== "string" || !ALLOWED_PAYMENTS.has(paymentMethod)) {
-      res.status(400).json({ error: "Moyen de paiement invalide." });
-      return;
-    }
-    const sanitizedNote = typeof note === "string" ? note.trim().slice(0, 160) : void 0;
-    const city = findCity(cityId);
-    const pickup = findPlace(city, pickupId);
-    const dropoff = findPlace(city, dropoffId);
-    if (!pickup || !dropoff) {
-      res.status(404).json({ error: "Lieu introuvable pour cette ville." });
-      return;
-    }
-    const estimate = computeEstimate(city, pickup, dropoff);
-    const selectedOption = estimate.options.find((o) => o.type === vehicleType);
-    const pool = DRIVERS_BY_VEHICLE[vehicleType];
-    const driver = pool[crypto.randomInt(0, pool.length)];
-    const id = crypto.randomUUID();
-    const reference = `NR-${crypto.randomInt(1e3, 9999)}`;
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const booking = {
-      id,
-      reference,
-      cityId: city.id,
-      pickup,
-      dropoff,
-      vehicleType,
-      vehicleLabel: selectedOption.label,
-      paymentMethod,
-      fareAr: selectedOption.totalFareAr,
-      commissionAr: roundToNearest500(selectedOption.totalFareAr * 0.12),
-      distanceKm: selectedOption.distanceKm,
-      durationMinutes: selectedOption.durationMinutes,
-      etaMinutes: selectedOption.etaMinutes,
-      status: "searching",
-      driver,
-      note: sanitizedNote || void 0,
-      createdAt: now,
-      updatedAt: now
-    };
-    if (ridesStore.size >= MAX_RIDES) {
-      const oldestKey = ridesStore.keys().next().value;
-      if (oldestKey) ridesStore.delete(oldestKey);
-    }
-    ridesStore.set(id, booking);
-    res.status(201).json({ ride: booking });
-  });
-  app.get("/api/rides/:id", (req, res) => {
-    const id = req.params.id;
-    if (!id || id.length > 64) {
-      res.status(400).json({ error: "Identifiant de course invalide." });
-      return;
-    }
-    const existing = ridesStore.get(id);
-    if (!existing) {
-      res.status(404).json({ error: "Course introuvable." });
-      return;
-    }
-    const updatedStatus = computeDynamicStatus(existing);
-    if (updatedStatus !== existing.status) {
-      existing.status = updatedStatus;
-      existing.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-    }
-    res.json({ ride: existing });
-  });
-  app.post("/api/rides/:id/cancel", (req, res) => {
-    const id = req.params.id;
-    if (!id || id.length > 64) {
-      res.status(400).json({ error: "Identifiant de course invalide." });
-      return;
-    }
-    const existing = ridesStore.get(id);
-    if (!existing) {
-      res.status(404).json({ error: "Course introuvable." });
-      return;
-    }
-    existing.status = "cancelled";
-    existing.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-    res.json({ ride: existing });
-  });
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Point de terminaison API introuvable." });
   });
   if (!IS_PROD) {
+    app.get("/manifest.webmanifest", (_req, res) => {
+      const manifestPath = path.resolve(__dirname, "public", "manifest.webmanifest");
+      if (fs.existsSync(manifestPath)) {
+        res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.sendFile(manifestPath);
+      } else {
+        res.status(404).end();
+      }
+    });
+    app.get("/sw.js", (_req, res) => {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      res.send(
+        `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+    await self.registration.unregister();
+    const clients = await self.clients.matchAll({ type: 'window' });
+    clients.forEach((client) => client.navigate(client.url));
+  })());
+});`
+      );
+    });
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: {
@@ -754,9 +590,58 @@ async function startServer() {
   } else {
     const distPath = path.resolve(__dirname, "dist");
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(
+        express.static(distPath, {
+          index: false,
+          setHeaders(res, filePath) {
+            const base = path.basename(filePath);
+            if (base === "manifest.webmanifest") {
+              res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+            }
+            if (base === "index.html" || base === "sw.js" || base === "manifest.webmanifest" || base.startsWith("workbox-")) {
+              res.setHeader(
+                "Cache-Control",
+                "no-store, no-cache, must-revalidate, proxy-revalidate"
+              );
+              res.setHeader("Pragma", "no-cache");
+              res.setHeader("Expires", "0");
+            } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+            }
+          }
+        })
+      );
       app.get("*", (_req, res) => {
-        res.sendFile(path.join(distPath, "index.html"));
+        res.setHeader(
+          "Cache-Control",
+          "no-store, no-cache, must-revalidate, proxy-revalidate"
+        );
+        res.setHeader("Pragma", "no-cache");
+        res.setHeader("Expires", "0");
+        const indexPath = path.join(distPath, "index.html");
+        const cleanEnv = (val) => (val || "").trim().replace(/^['"]|['"]$/g, "").trim();
+        const publicSupabaseUrl = cleanEnv(process.env.SUPABASE_URL);
+        const rawPublishableKey = cleanEnv(process.env.SUPABASE_PUBLISHABLE_KEY);
+        const isSecretKey = rawPublishableKey.startsWith("sb_secret_");
+        if (isSecretKey) {
+          console.error(
+            "[nosyRide] SUPABASE_PUBLISHABLE_KEY contient une cl\xE9 secr\xE8te (sb_secret_). Injection refus\xE9e par s\xE9curit\xE9."
+          );
+        }
+        const publicSupabasePublishableKey = isSecretKey ? "" : rawPublishableKey;
+        if (fs.existsSync(indexPath) && (publicSupabaseUrl || publicSupabasePublishableKey)) {
+          const safeJson = JSON.stringify({
+            supabaseUrl: publicSupabaseUrl,
+            supabasePublishableKey: publicSupabasePublishableKey
+          }).replace(/</g, "\\u003c");
+          const html = fs.readFileSync(indexPath, "utf-8").replace(
+            "</head>",
+            `<script>window.__NOSYRIDE_CONFIG__=${safeJson};</script></head>`
+          );
+          res.type("html").send(html);
+          return;
+        }
+        res.sendFile(indexPath);
       });
     }
   }

@@ -4,6 +4,7 @@ import {
   Car,
   CreditCard,
   ListChecks,
+  MapPin,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
@@ -49,10 +50,12 @@ import {
 } from '../services/bookingLabels';
 import {AdminVehicleConfigPanel} from './AdminVehicleConfigPanel';
 import {AdminCustomFieldsPanel} from './AdminCustomFieldsPanel';
+import {AdminLiveMapPanel} from './AdminLiveMapPanel';
 import {CustomFieldsSummary} from './CustomFieldsForm';
 
 type AdminTab =
   | 'stats'
+  | 'map'
   | 'users'
   | 'drivers'
   | 'fleet'
@@ -109,7 +112,7 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
           : Promise.resolve([] as CustomFieldDefinition[]),
       ]);
       setStats(st);
-      setUsers(us);
+      setUsers(isSuperAdmin ? us : us.filter((u) => u.role !== 'SUPER_ADMIN'));
       setDrivers(dr);
       setBookings(bk);
       setPayments(pay);
@@ -305,6 +308,7 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
 
   const tabs: Array<{id: AdminTab; label: string; icon: typeof BarChart3}> = [
     {id: 'stats', label: 'Statistiques', icon: BarChart3},
+    {id: 'map', label: 'Carte temps réel', icon: MapPin},
     {id: 'users', label: 'Utilisateurs & Rôles', icon: Users},
     {id: 'drivers', label: 'Chauffeurs', icon: Car},
     {id: 'fleet', label: 'Types & Flotte', icon: Truck},
@@ -736,6 +740,9 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
               onError={(msg) => setNotice({type: 'err', text: msg})}
             />
           )}
+
+          {/* === CARTE TEMPS RÉEL (SUPER_ADMIN & ADMIN) === */}
+          {tab === 'map' && <AdminLiveMapPanel isSuperAdmin={isSuperAdmin} />}
 
           {/* === CHAMPS PERSONNALISÉS (SUPER_ADMIN) === */}
           {tab === 'fields' && isSuperAdmin && (

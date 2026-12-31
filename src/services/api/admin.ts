@@ -218,3 +218,27 @@ export async function adminDeleteCustomField(fieldId: string): Promise<void> {
     p_field_id: fieldId,
   });
 }
+
+// === Localisation temps réel (Super Admin & Administrateur) ===
+
+export async function updateMyLiveLocation(
+  lat: number,
+  lng: number,
+  accuracyM: number | null = null,
+  heading: number | null = null,
+  speedKmh: number | null = null,
+): Promise<void> {
+  await rpc('update_my_live_location', {
+    p_lat: lat,
+    p_lng: lng,
+    p_accuracy_m: accuracyM,
+    p_heading: heading,
+    p_speed_kmh: speedKmh,
+  });
+}
+
+export async function adminGetLiveLocations(): Promise<
+  import('./types').LiveUserLocation[]
+> {
+  return rpc<import('./types').LiveUserLocation[]>('admin_get_live_locations');
+}

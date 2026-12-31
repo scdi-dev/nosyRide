@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Building2,
   Car,
   Layers,
   LocateFixed,
@@ -7,14 +8,27 @@ import {
   Minus,
   Navigation,
   Plus,
+  ShieldCheck,
+  UserRound,
 } from 'lucide-react';
+import {useTheme} from '../context/ThemeContext';
 
 export interface MapMarker {
   id: string;
   lat: number;
   lng: number;
-  kind: 'user' | 'pickup' | 'dropoff' | 'vehicle' | 'driver';
+  kind:
+    | 'user'
+    | 'pickup'
+    | 'dropoff'
+    | 'vehicle'
+    | 'driver'
+    | 'client'
+    | 'admin'
+    | 'fleet';
   label?: string;
+  sublabel?: string;
+  active?: boolean;
 }
 
 interface NosyBeMapProps {
@@ -25,16 +39,18 @@ interface NosyBeMapProps {
   routePoints?: Array<{lat: number; lng: number}>;
   heightClass?: string;
   onMapClick?: (lat: number, lng: number) => void;
+  onMarkerClick?: (marker: MapMarker) => void;
   onRecenter?: () => void;
   locating?: boolean;
   hintLabel?: string;
+  showLiveBadge?: boolean;
 }
 
-type MapStyle = 'plan' | 'satellite';
+type MapStyle = 'plan' | 'dark' | 'satellite';
 
 const TILE_SIZE = 256;
 const MIN_ZOOM = 10;
-const MAX_ZOOM = 18;
+const MAX_ZOOM = 19;
 const DEFAULT_LAT = -13.3688;
 const DEFAULT_LNG = 48.245;
 
@@ -66,8 +82,10 @@ function getTileUrls(
   x: number,
   y: number,
 ): {primary: string; fallback: string; overlay?: string} {
+  const sub = ['a', 'b', 'c', 'd'][(Math.abs(x + y)) % 4];
   const esriStreet = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${y}/${x}`;
-  const esriTopo = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${zoom}/${y}/${x}`;
+  const cartoVoyager = `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${x}/${y}.png`;
+  const cartoDark = `https://${sub}.basemaps.cartocdn.com/dark_all/${zoom}/${x}/${y}.png`;
 
   if (style === 'satellite') {
     return {
@@ -77,9 +95,16 @@ function getTileUrls(
     };
   }
 
+  if (style === 'dark') {
+    return {
+      primary: cartoDark,
+      fallback: cartoVoyager,
+    };
+  }
+
   return {
-    primary: esriStreet,
-    fallback: esriTopo,
+    primary: cartoVoyager,
+    fallback: esriStreet,
   };
 }
 
@@ -114,7 +139,7 @@ function computeFitBounds(
   const usableW = Math.max(120, width - padX * 2);
   const usableH = Math.max(120, height - padY * 2);
 
-  for (let z = MAX_ZOOM - 2; z >= MIN_ZOOM; z -= 1) {
+  for (let z = MAX_ZOOM - 3; z >= MIN_ZOOM; z -= 1) {
     const nw = latLngToWorld(maxLat, minLng, z);
     const se = latLngToWorld(minLat, maxLng, z);
     const spanX = Math.abs(se.x - nw.x);
@@ -189,15 +214,25 @@ export function NosyBeMap({
   routePoints = [],
   heightClass = 'h-[320px] sm:h-[380px] lg:h-[460px]',
   onMapClick,
+  onMarkerClick,
   onRecenter,
   locating = false,
   hintLabel,
+  showLiveBadge = false,
 }: NosyBeMapProps) {
+  const {isDark} = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({width: 640, height: 360});
   const [zoom, setZoom] = useState(() => clampZoom(initialZoom));
   const [center, setCenter] = useState({lat: centerLat, lng: centerLng});
-  const [mapStyle, setMapStyle] = useState<MapStyle>('plan');
+  const [mapStyle, setMapStyle] = useState<MapStyle>(() => (isDark ? 'dark' : 'plan'));
+  const userPickedStyleRef = useRef(false);
+
+  // Synchroniser automatiquement la carte avec le thème clair/sombre tant que l'utilisateur n'a pas forcé un fond
+  useEffect(() => {
+    if (userPickedStyleRef.current) return;
+    setMapStyle(isDark ? 'dark' : 'plan');
+  }, [isDark]);
 
   const zoomRef = useRef(zoom);
   const centerRef = useRef(center);
@@ -246,7 +281,7 @@ export function NosyBeMap({
     return `${routePoints.length}:${start.lat.toFixed(3)},${start.lng.toFixed(3)}:${end.lat.toFixed(3)},${end.lng.toFixed(3)}`;
   }, [routePoints]);
 
-  const handleFitRoute = useCallback(() => {
+  const handleFitPoints = useCallback(() => {
     const pts =
       routePoints.length >= 2
         ? routePoints
@@ -410,20 +445,32 @@ export function NosyBeMap({
     }
   };
 
+  const pickStyle = (style: MapStyle) => {
+    userPickedStyleRef.current = true;
+    setMapStyle(style);
+  };
+
+  const isDarkSurface = mapStyle === 'dark' || mapStyle === 'satellite';
+  const canFit = routePoints.length >= 2 || markers.length >= 2;
+
   return (
     <div
       ref={containerRef}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      className={`relative w-full touch-none select-none overflow-hidden rounded-3xl border border-[#DCE6E9] ${
-        mapStyle === 'satellite' ? 'bg-[#0F2D3A]' : 'bg-[#D6EAF0]'
+      className={`relative w-full touch-none select-none overflow-hidden rounded-3xl border border-[#DCE6E9] dark:border-[#243942] ${
+        mapStyle === 'dark'
+          ? 'bg-[#0F1820]'
+          : mapStyle === 'satellite'
+            ? 'bg-[#0F2D3A]'
+            : 'bg-[#D6EAF0]'
       } ${heightClass} ${
         onMapClick ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
       }`}
-      aria-label="Carte interactive de Nosy Be"
+      aria-label="Carte interactive temps réel de Nosy Be"
     >
-      {/* Tuiles raster Esri World Street Map (Plan) / Esri World Imagery (Satellite) */}
+      {/* Tuiles gratuites Carto Voyager / Carto Dark Matter / Esri World Imagery */}
       {tiles.map((tile) => (
         <MapTile
           key={tile.key}
@@ -435,7 +482,7 @@ export function NosyBeMap({
         />
       ))}
 
-      {/* Polyligne itinéraire avec contour blanc haute lisibilité */}
+      {/* Polyligne itinéraire haute lisibilité */}
       {polyline && (
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full"
@@ -444,16 +491,16 @@ export function NosyBeMap({
           <polyline
             points={polyline}
             fill="none"
-            stroke="#FFFFFF"
+            stroke={isDarkSurface ? '#0B1418' : '#FFFFFF'}
             strokeWidth="7"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeOpacity="0.92"
+            strokeOpacity="0.9"
           />
           <polyline
             points={polyline}
             fill="none"
-            stroke={mapStyle === 'satellite' ? '#0EA5E9' : '#043F46'}
+            stroke={isDarkSurface ? '#38BDF8' : '#043F46'}
             strokeWidth="4"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -466,31 +513,52 @@ export function NosyBeMap({
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeDasharray="6 10"
-            strokeOpacity="0.6"
+            strokeOpacity="0.65"
+            className="animate-route-dash"
           />
         </svg>
       )}
 
-      {/* Marqueurs */}
+      {/* Marqueurs interactifs */}
       {markers.map((marker) => {
         const pos = project(marker.lat, marker.lng);
         if (
-          pos.x < -48 ||
-          pos.y < -48 ||
-          pos.x > size.width + 48 ||
-          pos.y > size.height + 48
+          pos.x < -56 ||
+          pos.y < -56 ||
+          pos.x > size.width + 56 ||
+          pos.y > size.height + 56
         ) {
           return null;
         }
 
+        const clickable = Boolean(onMarkerClick);
+        const WrapperTag = clickable ? 'button' : 'div';
+
         return (
-          <div
+          <WrapperTag
             key={marker.id}
-            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+            {...(clickable
+              ? {
+                  type: 'button' as const,
+                  onClick: (e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    onMarkerClick?.(marker);
+                  },
+                }
+              : {})}
+            className={`group absolute -translate-x-1/2 -translate-y-1/2 ${
+              clickable ? 'cursor-pointer focus:outline-none z-10' : 'pointer-events-none'
+            } ${marker.active ? 'z-20 scale-110' : ''}`}
             style={{left: pos.x, top: pos.y}}
           >
             {marker.label && (
-              <span className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-white/95 px-2.5 py-0.5 text-center text-[10px] font-semibold text-[#0F2027] shadow-md ring-1 ring-[#0F2027]/10 backdrop-blur-sm">
+              <span
+                className={`absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-center text-[10px] font-semibold shadow-md ring-1 backdrop-blur-sm ${
+                  isDarkSurface
+                    ? 'bg-[#122027]/95 text-[#EAF2F4] ring-white/15'
+                    : 'bg-white/95 text-[#0F2027] ring-[#0F2027]/10'
+                }`}
+              >
                 {marker.label}
               </span>
             )}
@@ -505,14 +573,15 @@ export function NosyBeMap({
 
             {marker.kind === 'user' && (
               <div className="relative flex h-4 w-4 items-center justify-center">
-                <span className="absolute h-7 w-7 animate-ping rounded-full bg-[#043F46]/25" />
+                <span className="absolute h-7 w-7 animate-ping rounded-full bg-[#0E7C94]/35" />
                 <span className="h-3.5 w-3.5 rounded-full bg-[#043F46] ring-[3px] ring-white shadow" />
               </div>
             )}
 
             {marker.kind === 'driver' && (
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#043F46] text-white ring-2 ring-white shadow-lg">
-                <Navigation className="h-3.5 w-3.5 fill-current" />
+              <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#043F46] text-white ring-2 ring-white shadow-lg">
+                <span className="absolute -inset-1 animate-ping rounded-full bg-[#0E7C94]/25" />
+                <Navigation className="relative h-3.5 w-3.5 fill-current" />
               </div>
             )}
 
@@ -521,18 +590,50 @@ export function NosyBeMap({
                 <Car className="h-3.5 w-3.5" />
               </div>
             )}
-          </div>
+
+            {marker.kind === 'client' && (
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white shadow-lg">
+                <UserRound className="h-4 w-4" />
+              </div>
+            )}
+
+            {marker.kind === 'admin' && (
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-white ring-2 ring-white shadow-lg">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+            )}
+
+            {marker.kind === 'fleet' && (
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-600 text-white ring-2 ring-white shadow-lg">
+                <Building2 className="h-4 w-4" />
+              </div>
+            )}
+          </WrapperTag>
         );
       })}
 
-      {/* Bandeau d'indication */}
-      {hintLabel && (
-        <div className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-[#043F46] shadow-sm ring-1 ring-[#0F2027]/5 backdrop-blur-sm">
-          {hintLabel}
-        </div>
-      )}
+      {/* Badges haut gauche */}
+      <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2">
+        {showLiveBadge && (
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm backdrop-blur-sm">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+            En direct
+          </div>
+        )}
+        {hintLabel && (
+          <div
+            className={`rounded-full px-3 py-1.5 text-[11px] font-semibold shadow-sm ring-1 backdrop-blur-sm ${
+              isDarkSurface
+                ? 'bg-[#122027]/90 text-[#EAF2F4] ring-white/10'
+                : 'bg-white/95 text-[#043F46] ring-[#0F2027]/5'
+            }`}
+          >
+            {hintLabel}
+          </div>
+        )}
+      </div>
 
-      {/* Contrôles zoom + cadrage itinéraire + recentrer */}
+      {/* Contrôles zoom + cadrage + recentrer */}
       <div className="absolute right-3 top-3 flex flex-col gap-1.5">
         <button
           type="button"
@@ -550,12 +651,12 @@ export function NosyBeMap({
         >
           <Minus className="h-4 w-4" />
         </button>
-        {routePoints.length >= 2 && (
+        {canFit && (
           <button
             type="button"
-            onClick={handleFitRoute}
-            aria-label="Ajuster la vue à l'itinéraire"
-            title="Ajuster à l'itinéraire"
+            onClick={handleFitPoints}
+            aria-label="Ajuster la vue à tous les repères"
+            title="Tout afficher"
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE6E9] bg-white/95 text-[#043F46] shadow-sm backdrop-blur-sm transition-colors hover:bg-[#EEF6F7]"
           >
             <Maximize2 className="h-4 w-4" />
@@ -574,40 +675,39 @@ export function NosyBeMap({
         )}
       </div>
 
-      {/* Sélecteur Plan / Satellite */}
+      {/* Sélecteur de fond gratuit : Plan / Sombre / Satellite */}
       <div className="absolute bottom-3 left-3 flex items-center gap-0.5 rounded-full border border-[#DCE6E9] bg-white/95 p-0.5 shadow-sm backdrop-blur-sm">
         <span className="flex h-7 w-6 items-center justify-center pl-1 text-[#043F46]">
           <Layers className="h-3.5 w-3.5" />
         </span>
-        <button
-          type="button"
-          onClick={() => setMapStyle('plan')}
-          aria-pressed={mapStyle === 'plan'}
-          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-            mapStyle === 'plan'
-              ? 'bg-[#043F46] text-white'
-              : 'text-[#354A52] hover:bg-[#F1F5F6]'
-          }`}
-        >
-          Plan
-        </button>
-        <button
-          type="button"
-          onClick={() => setMapStyle('satellite')}
-          aria-pressed={mapStyle === 'satellite'}
-          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-            mapStyle === 'satellite'
-              ? 'bg-[#043F46] text-white'
-              : 'text-[#354A52] hover:bg-[#F1F5F6]'
-          }`}
-        >
-          Satellite
-        </button>
+        {(
+          [
+            {id: 'plan', label: 'Plan'},
+            {id: 'dark', label: 'Sombre'},
+            {id: 'satellite', label: 'Satellite'},
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => pickStyle(item.id)}
+            aria-pressed={mapStyle === item.id}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              mapStyle === item.id
+                ? 'bg-[#043F46] text-white'
+                : 'text-[#354A52] hover:bg-[#F1F5F6]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
-      {/* Attribution */}
+      {/* Attribution légale (Carto / OpenStreetMap / Esri — 100 % gratuit, sans clé API) */}
       <div className="pointer-events-none absolute bottom-3 right-3 rounded-md bg-white/85 px-2 py-0.5 text-[10px] font-medium text-[#354A52] backdrop-blur-sm">
-        {mapStyle === 'satellite' ? '© Esri · Maxar' : '© Esri · HERE · Garmin · © OpenStreetMap'}
+        {mapStyle === 'satellite'
+          ? '© Esri · Maxar'
+          : '© OpenStreetMap · © CARTO'}
       </div>
     </div>
   );

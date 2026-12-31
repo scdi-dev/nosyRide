@@ -6,9 +6,17 @@ import {
   Clock,
   Globe,
   LogOut,
+  MapPin,
+  Moon,
   ShieldCheck,
+  Sun,
   UserCheck,
 } from 'lucide-react';
+import {useTheme} from '../context/ThemeContext';
+import {
+  isLocationSharingEnabled,
+  setLocationSharingEnabled,
+} from '../hooks/usePresenceLocation';
 import {
   listCustomFields,
   updateOwnProfile,
@@ -41,6 +49,8 @@ export function ProfileAccountView({
   onNavigateTab,
   onSignOut,
 }: ProfileAccountViewProps) {
+  const {theme, setTheme} = useTheme();
+  const [shareLocation, setShareLocation] = useState(() => isLocationSharingEnabled());
   const {profile} = context;
   const [firstName, setFirstName] = useState(profile.first_name || '');
   const [lastName, setLastName] = useState(profile.last_name || '');
@@ -350,32 +360,106 @@ export function ProfileAccountView({
         )}
       </div>
 
-      {/* Préférences & déconnexion */}
-      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#DCE6E9] bg-white p-6 sm:flex-row sm:items-center">
-        <label className="inline-flex items-center gap-2 text-sm font-medium text-[#0F2027]">
-          <Globe className="h-4 w-4 text-[#0E7C94]" />
-          <span>Langue</span>
-          <select
-            value={lang}
-            onChange={(e) => onLangChange(e.target.value as LanguageCode)}
-            className="ml-2 rounded-xl border border-[#CBD6DA] bg-white px-3 py-2 text-sm font-semibold text-[#043F46] focus:border-[#043F46] focus:outline-none"
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.nativeName}
-              </option>
-            ))}
-          </select>
-        </label>
+      {/* Préférences d'affichage, localisation & déconnexion */}
+      <div className="space-y-4 rounded-3xl border border-[#DCE6E9] bg-white p-6">
+        <h2 className="font-display text-base font-bold text-[#0F2027]">
+          Préférences
+        </h2>
 
-        <button
-          type="button"
-          onClick={() => void onSignOut()}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#D4A09B] bg-white px-5 text-sm font-semibold text-[#9A2C22] transition-colors hover:bg-[#FDF4F3]"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Déconnexion</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2F3] pb-4">
+          <div className="flex items-center gap-2 text-sm font-medium text-[#0F2027]">
+            {theme === 'dark' ? (
+              <Moon className="h-4 w-4 text-[#5ED1E5]" />
+            ) : (
+              <Sun className="h-4 w-4 text-amber-500" />
+            )}
+            <span>Thème d’affichage</span>
+          </div>
+          <div className="inline-flex rounded-full border border-[#DCE6E9] bg-[#F4F7F8] p-1">
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                theme === 'light'
+                  ? 'bg-[#043F46] text-white'
+                  : 'text-[#51666F] hover:text-[#0F2027]'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              Clair
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                theme === 'dark'
+                  ? 'bg-[#0E7C94] text-white'
+                  : 'text-[#51666F] hover:text-[#0F2027]'
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              Sombre
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2F3] pb-4">
+          <div className="min-w-0">
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-[#0F2027]">
+              <MapPin className="h-4 w-4 text-[#0E7C94]" />
+              Partage GPS en direct
+            </p>
+            <p className="mt-0.5 text-xs text-[#667B83]">
+              Permet le suivi temps réel de votre position pendant l’utilisation de nosyRide.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={shareLocation}
+            onClick={() => {
+              const next = !shareLocation;
+              setShareLocation(next);
+              setLocationSharingEnabled(next);
+            }}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+              shareLocation ? 'bg-[#0E7C94]' : 'bg-[#CBD6DA]'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                shareLocation ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <label className="inline-flex items-center gap-2 text-sm font-medium text-[#0F2027]">
+            <Globe className="h-4 w-4 text-[#0E7C94]" />
+            <span>Langue</span>
+            <select
+              value={lang}
+              onChange={(e) => onLangChange(e.target.value as LanguageCode)}
+              className="ml-2 rounded-xl border border-[#CBD6DA] bg-white px-3 py-2 text-sm font-semibold text-[#043F46] focus:border-[#043F46] focus:outline-none"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.nativeName}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#D4A09B] bg-white px-5 text-sm font-semibold text-[#9A2C22] transition-colors hover:bg-[#FDF4F3]"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Déconnexion</span>
+          </button>
+        </div>
       </div>
     </div>
   );
