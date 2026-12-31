@@ -6476,27 +6476,28 @@ declare
   v_fleet_key text;
   v_fleet_manager_id uuid;
   v_company_name text;
+  v_driver_custom jsonb := '{}'::jsonb;
 begin
-  select id into v_org_id from public.organizations where slug = 'nosyride-main' limit 1;
+  v_org_id := public.get_main_org_id();
   if v_org_id is null then
-    insert into public.organizations (slug, name)
-    values ('nosyride-main', 'NosyRide')
+    insert into public.organizations (name)
+    values ('NosyRide')
     returning id into v_org_id;
   end if;
 
   insert into public.profiles (id, email, first_name, last_name, phone, status)
   values (
     new.id,
-    coalesce(new.email, ''),
-    coalesce(nullif(trim(new.raw_user_meta_data ->> 'first_name'), ''), ''),
-    coalesce(nullif(trim(new.raw_user_meta_data ->> 'last_name'), ''), ''),
-    nullif(trim(new.raw_user_meta_data ->> 'phone'), ''),
+    coalesce(new.email, new.id::text || '@nosyride.local'),
+    left(trim(coalesce(new.raw_user_meta_data ->> 'first_name', '')), 80),
+    left(trim(coalesce(new.raw_user_meta_data ->> 'last_name', '')), 80),
+    nullif(left(trim(coalesce(new.raw_user_meta_data ->> 'phone', '')), 32), ''),
     'active'
   )
   on conflict (id) do nothing;
 
   -- Liste blanche stricte : jamais ADMIN ni SUPER_ADMIN via l'inscription publique
-  v_requested_role := upper(coalesce(new.raw_user_meta_data ->> 'account_type', 'CLIENT'));
+  v_requested_role := upper(trim(coalesce(new.raw_user_meta_data ->> 'account_type', 'CLIENT')));
   if v_requested_role not in ('CLIENT', 'DRIVER', 'FLEET_MANAGER') then
     v_requested_role := 'CLIENT';
   end if;
@@ -6514,20 +6515,27 @@ begin
   end if;
 
   if v_requested_role = 'FLEET_MANAGER' then
-    v_company_name := coalesce(nullif(trim(new.raw_user_meta_data ->> 'company_name'), ''), '');
+    v_company_name := left(trim(coalesce(new.raw_user_meta_data ->> 'company_name', '')), 120);
     insert into public.fleet_managers (id, org_id, company_name)
     values (new.id, v_org_id, v_company_name)
     on conflict (id) do nothing;
   end if;
 
   if v_requested_role = 'DRIVER' then
-    v_license := coalesce(nullif(trim(new.raw_user_meta_data ->> 'license_number'), ''), 'À vérifier');
-    v_plate := nullif(upper(trim(coalesce(new.raw_user_meta_data ->> 'desired_plate_number', ''))), '');
-    v_cat_label := nullif(trim(coalesce(new.raw_user_meta_data ->> 'desired_vehicle_type', '')), '');
+    v_license := coalesce(nullif(left(trim(coalesce(new.raw_user_meta_data ->> 'license_number', '')), 64), ''), 'À vérifier');
+    v_plate := nullif(upper(left(trim(coalesce(new.raw_user_meta_data ->> 'desired_plate_number', '')), 32)), '');
+    v_cat_label := nullif(left(trim(coalesce(new.raw_user_meta_data ->> 'desired_vehicle_type', '')), 64), '');
     v_fleet_key := nullif(upper(trim(coalesce(new.raw_user_meta_data ->> 'fleet_key', ''))), '');
 
-    insert into public.drivers (id, org_id, license_number, status, is_verified, fleet_manager_id)
-    values (new.id, v_org_id, v_license, 'offline', false, null)
+    if v_cat_label is not null then
+      v_driver_custom := v_driver_custom || jsonb_build_object('vehicule_souhaite', v_cat_label);
+    end if;
+    if v_plate is not null then
+      v_driver_custom := v_driver_custom || jsonb_build_object('plaque_souhaitee', v_plate);
+    end if;
+
+    insert into public.drivers (id, org_id, license_number, status, is_verified, fleet_manager_id, custom_data)
+    values (new.id, v_org_id, v_license, 'offline', false, null, v_driver_custom)
     on conflict (id) do nothing;
 
     -- Si une clé PIN de flotte est fournie : créer une demande EN ATTENTE de validation par le gestionnaire
@@ -6547,8 +6555,8 @@ begin
     if v_cat_label is not null then
       select id into v_cat_id
       from public.vehicle_categories
-      where org_id = v_org_id
-        and (lower(label) = lower(v_cat_label) or lower(code) = lower(v_cat_label))
+      where lower(label) = lower(v_cat_label)
+         or lower(code) = lower(v_cat_label)
       limit 1;
     end if;
 
