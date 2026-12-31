@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   AlertTriangle,
   Building2,
+  CarFront,
   Check,
   KeyRound,
   Link2,
@@ -22,11 +23,13 @@ import {
   driverCancelFleetRequest,
   driverLinkFleetByKey,
   driverUnlinkFleet,
+  driverUpsertOwnVehicle,
   getAvailableBookings,
   getDriverProfile,
   getDriverStats,
   getMyBookings,
   listCustomFields,
+  listVehicleCategories,
   rejectBookingOffer,
   saveMyDriverCustomData,
   setDriverAvailability,
@@ -38,6 +41,7 @@ import {
   type CustomFieldDefinition,
   type DriverProfile,
   type DriverStats,
+  type VehicleCategory,
 } from '../services/api';
 import {
   BOOKING_STATUS_META,
@@ -85,25 +89,41 @@ export function DriverSpaceView({
   const [fleetBusy, setFleetBusy] = useState(false);
   const [confirmUnlinkFleet, setConfirmUnlinkFleet] = useState(false);
 
+  const [vehicleCategories, setVehicleCategories] = useState<VehicleCategory[]>([]);
+  const [editingVehicle, setEditingVehicle] = useState(false);
+  const [vehCategoryId, setVehCategoryId] = useState('');
+  const [vehPlate, setVehPlate] = useState('');
+  const [vehBrand, setVehBrand] = useState('');
+  const [vehModel, setVehModel] = useState('');
+  const [vehColor, setVehColor] = useState('');
+  const [vehBusy, setVehBusy] = useState(false);
+
   const watchIdRef = useRef<number | null>(null);
   const lastPushRef = useRef<number>(0);
   const debounceRef = useRef<number | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
-      const [prof, bookDefs, drvDefs] = await Promise.all([
+      const [prof, bookDefs, drvDefs, cats] = await Promise.all([
         getDriverProfile(),
         listCustomFields('CLIENT', 'booking'),
         listCustomFields('DRIVER', 'profile'),
+        listVehicleCategories().catch(() => [] as VehicleCategory[]),
       ]);
       setProfile(prof);
       setBookingFieldDefs(bookDefs);
       setDriverFieldDefs(drvDefs);
+      setVehicleCategories(cats);
 
       if (prof) {
         setLicenseNumber(prof.license_number || '');
         setPlateNumber(prof.vehicle?.plate_number || '');
         setDriverCustomValues(prof.custom_data ?? {});
+        setVehCategoryId(prof.category_id || cats[0]?.id || '');
+        setVehPlate(prof.vehicle?.plate_number || '');
+        setVehBrand(prof.vehicle?.brand || '');
+        setVehModel(prof.vehicle?.model || '');
+        setVehColor(prof.vehicle?.color || '');
 
         const [st, avail, my] = await Promise.all([
           getDriverStats(),
@@ -231,6 +251,44 @@ export function DriverSpaceView({
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSaveOwnVehicle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (!vehCategoryId) {
+      setNotice({type: 'err', text: 'Veuillez sélectionner un type de véhicule (Bajaja, Taxi, Moto…).'});
+      return;
+    }
+    if (!vehPlate.trim()) {
+      setNotice({type: 'err', text: 'Veuillez saisir la plaque d’immatriculation de votre véhicule.'});
+      return;
+    }
+    setVehBusy(true);
+    try {
+      const updated = await driverUpsertOwnVehicle({
+        categoryId: vehCategoryId,
+        plateNumber: vehPlate.trim().toUpperCase(),
+        brand: vehBrand.trim(),
+        model: vehModel.trim(),
+        color: vehColor.trim(),
+      });
+      setProfile(updated);
+      setEditingVehicle(false);
+      await loadAll();
+      await onRefreshContext();
+      setNotice({
+        type: 'ok',
+        text: 'Votre véhicule a été enregistré. L’administration peut maintenant vérifier et contrôler vos informations.',
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: formatUserError(err, 'Impossible d’enregistrer votre véhicule pour le moment.'),
+      });
+    } finally {
+      setVehBusy(false);
     }
   };
 
@@ -466,7 +524,7 @@ export function DriverSpaceView({
                 )}
               </div>
               <p className="mt-1 text-xs text-slate-300">
-                {profile.category_label || 'Véhicule non assigné'} ·{' '}
+                {profile.category_label || 'Véhicule non renseigné'} ·{' '}
                 <span className="font-mono font-semibold text-white">
                   {profile.vehicle?.plate_number || 'Sans plaque'}
                 </span>
@@ -555,15 +613,170 @@ export function DriverSpaceView({
         </div>
       )}
 
-      {!profile.vehicle && (
-        <div className="flex items-start gap-2 rounded-2xl border border-[#DCE6E9] bg-white px-4 py-3 text-xs text-[#51666F]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
-          <span>
-            Aucun véhicule actif ne vous est encore affecté. Demandez à un
-            administrateur de vous attribuer un Bajaja, Taxi, Moto ou autre véhicule.
-          </span>
+      {/* Mon véhicule personnel (déclaré par le chauffeur, vérifié par l'administration) */}
+      <section className="rounded-3xl border border-[#DCE6E9] bg-white p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                profile.vehicle
+                  ? 'bg-[#EEF6F7] text-[#043F46]'
+                  : 'bg-[#FFF5E1] text-[#8A5A00]'
+              }`}
+            >
+              <CarFront className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-sm font-bold text-[#0F2027]">
+                Mon véhicule
+                <span
+                  className={`ms-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    profile.vehicle
+                      ? 'bg-[#E8F6EE] text-[#145C35]'
+                      : 'bg-[#FFF5E1] text-[#8A5A00]'
+                  }`}
+                >
+                  {profile.vehicle ? 'Enregistré' : 'À renseigner'}
+                </span>
+              </h2>
+              {profile.vehicle ? (
+                <p className="mt-0.5 text-xs text-[#51666F]">
+                  <strong className="text-[#0F2027]">
+                    {profile.category_label || 'Véhicule'}
+                  </strong>
+                  {' · '}
+                  <span className="font-mono font-semibold text-[#0F2027]">
+                    {profile.vehicle.plate_number}
+                  </span>
+                  {profile.vehicle.brand || profile.vehicle.model
+                    ? ` · ${profile.vehicle.brand} ${profile.vehicle.model}`.trimEnd()
+                    : ''}
+                  {profile.vehicle.color ? ` · ${profile.vehicle.color}` : ''}
+                  <span className="block text-[11px] text-[#667B83]">
+                    L’administration vérifie et contrôle vos informations sans attribuer de véhicule.
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-0.5 text-xs text-[#51666F]">
+                  Vous n’avez pas encore renseigné votre propre véhicule (Bajaja, Taxi, Moto…).
+                  Enregistrez-le ici pour contrôle et validation par l’administration.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setEditingVehicle((v) => !v)}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#043F46] px-4 text-xs font-semibold text-white hover:bg-[#06555F]"
+          >
+            <CarFront className="h-3.5 w-3.5" />
+            {editingVehicle
+              ? 'Fermer'
+              : profile.vehicle
+                ? 'Modifier mon véhicule'
+                : 'Déclarer mon véhicule'}
+          </button>
         </div>
-      )}
+
+        {editingVehicle && (
+          <form
+            onSubmit={(e) => void handleSaveOwnVehicle(e)}
+            className="space-y-3 border-t border-[#EEF2F3] pt-3"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#51666F]">
+                  Type de véhicule *
+                </label>
+                <select
+                  value={vehCategoryId}
+                  onChange={(e) => setVehCategoryId(e.target.value)}
+                  required
+                  className="h-11 w-full rounded-xl border border-[#CBD6DA] bg-white px-3 text-sm text-[#0F2027]"
+                >
+                  <option value="">Choisir (Bajaja, Taxi, Moto…)</option>
+                  {vehicleCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#51666F]">
+                  Plaque d’immatriculation *
+                </label>
+                <input
+                  type="text"
+                  value={vehPlate}
+                  onChange={(e) => setVehPlate(e.target.value.toUpperCase())}
+                  placeholder="Ex : 1234 TBA"
+                  maxLength={24}
+                  required
+                  className="h-11 w-full rounded-xl border border-[#CBD6DA] bg-white px-3 text-sm uppercase"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#51666F]">
+                  Marque (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={vehBrand}
+                  onChange={(e) => setVehBrand(e.target.value)}
+                  placeholder="Ex : Bajaj, Toyota, Honda…"
+                  maxLength={60}
+                  className="h-11 w-full rounded-xl border border-[#CBD6DA] bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#51666F]">
+                  Modèle (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={vehModel}
+                  onChange={(e) => setVehModel(e.target.value)}
+                  placeholder="Ex : RE, Corolla…"
+                  maxLength={60}
+                  className="h-11 w-full rounded-xl border border-[#CBD6DA] bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#51666F]">
+                  Couleur (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={vehColor}
+                  onChange={(e) => setVehColor(e.target.value)}
+                  placeholder="Ex : Jaune, Blanc…"
+                  maxLength={40}
+                  className="h-11 w-full rounded-xl border border-[#CBD6DA] bg-white px-3 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={vehBusy}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#043F46] px-5 text-xs font-semibold text-white hover:bg-[#06555F] disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {vehBusy ? 'Enregistrement…' : 'Enregistrer mon véhicule'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingVehicle(false)}
+                className="h-10 rounded-full border border-[#DCE6E9] px-4 text-xs font-semibold text-[#51666F] hover:bg-[#F4F7F8]"
+              >
+                Annuler
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
 
       {/* Statut d'affiliation : Indépendant ou lié à un seul gestionnaire de flotte via code PIN validé */}
       <section className="rounded-3xl border border-[#DCE6E9] bg-white p-4 sm:p-5 space-y-3">
@@ -730,8 +943,9 @@ export function DriverSpaceView({
             Ma fiche chauffeur
           </h2>
           <p className="text-xs text-[#667B83]">
-            Le type de véhicule ({profile.category_label || 'non assigné'}) est géré
-            par l’administration.
+            Votre véhicule ({profile.category_label || 'non renseigné'}) peut être
+            enregistré ou modifié dans la section « Mon véhicule ». L’administration
+            vérifie et contrôle vos documents.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

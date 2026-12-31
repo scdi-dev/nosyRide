@@ -768,8 +768,8 @@ export function AuthView({
             )}
           </div>
           <p className="text-[11px] leading-relaxed text-[#51666F]">
-            Votre profil chauffeur sera vérifié et relié à un véhicule par
-            l’administration avant votre première mise en ligne.
+            Votre profil chauffeur et votre véhicule (Bajaja, Taxi, Moto…) seront
+            vérifiés et contrôlés par l’administration avant votre première mise en ligne.
           </p>
         </div>
       )}

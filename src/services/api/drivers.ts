@@ -31,6 +31,22 @@ export async function updateDriverProfile(params: {
   });
 }
 
+export async function driverUpsertOwnVehicle(params: {
+  categoryId: string;
+  plateNumber: string;
+  brand?: string;
+  model?: string;
+  color?: string;
+}): Promise<DriverProfile> {
+  return rpc<DriverProfile>('driver_upsert_own_vehicle', {
+    p_category_id: params.categoryId,
+    p_plate_number: params.plateNumber,
+    p_brand: params.brand ?? '',
+    p_model: params.model ?? '',
+    p_color: params.color ?? '',
+  });
+}
+
 export async function setDriverAvailability(
   status: 'online' | 'offline',
   coords?: {lat: number; lng: number} | null,

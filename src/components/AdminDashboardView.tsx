@@ -69,6 +69,10 @@ interface AdminDashboardViewProps {
 
 export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewProps) {
   const [tab, setTab] = useState<AdminTab>('stats');
+  const [mapFocusUserId, setMapFocusUserId] = useState<string | null>(null);
+  const [mapInitialRole, setMapInitialRole] = useState<
+    'ALL' | 'ADMIN' | 'FLEET_MANAGER' | 'DRIVER' | 'CLIENT'
+  >('ALL');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{type: 'ok' | 'err'; text: string} | null>(null);
@@ -344,18 +348,32 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
               Console {isSuperAdmin ? 'Super Admin' : 'Administration'}
             </h1>
             <p className="text-xs text-[#667B83]">
-              Gestion des rôles, chauffeurs, types de véhicules (Bajaja, Taxi, Moto…) et formulaires
+              Suivi GPS temps réel, contrôle des chauffeurs & véhicules (Bajaja, Taxi, Moto…), rôles et formulaires
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#DCE6E9] bg-white px-4 text-xs font-semibold text-[#51666F] hover:bg-[#F4F7F8]"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Actualiser</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMapInitialRole('DRIVER');
+              setMapFocusUserId(null);
+              setTab('map');
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0E7C94] px-4 text-xs font-semibold text-white hover:bg-[#0B667A]"
+          >
+            <MapPin className="h-3.5 w-3.5" />
+            <span>Suivre les chauffeurs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#DCE6E9] bg-white px-4 text-xs font-semibold text-[#51666F] hover:bg-[#F4F7F8]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Actualiser</span>
+          </button>
+        </div>
       </div>
 
       {/* Onglets */}
@@ -643,7 +661,7 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
                     </p>
                     <div className="pt-1">
                       <label className="mb-1 block text-[11px] font-semibold text-[#51666F]">
-                        Véhicule assigné
+                        Véhicule déclaré / contrôlé
                       </label>
                       <select
                         disabled={busy}
@@ -653,13 +671,13 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
                         }
                         className="h-9 w-full rounded-xl border border-[#CBD6DA] bg-white px-2.5 text-xs font-medium text-[#0F2027]"
                       >
-                        <option value="">— Aucun véhicule assigné —</option>
+                        <option value="">— Aucun véhicule déclaré —</option>
                         {vehicles.map((v) => (
                           <option key={v.id} value={v.id}>
                             {v.category_label} · {v.plate_number}
                             {v.brand || v.model ? ` (${v.brand} ${v.model})`.trimEnd() : ''}
                             {v.driver_id && v.driver_id !== d.id
-                              ? ` [assigné à ${v.driver_name}]`
+                              ? ` [lié à ${v.driver_name}]`
                               : ''}
                           </option>
                         ))}
@@ -671,6 +689,18 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
                     definitions={driverProfileDefs}
                   />
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMapInitialRole('DRIVER');
+                        setMapFocusUserId(d.id);
+                        setTab('map');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#EEF6F7] px-3.5 py-1.5 text-xs font-semibold text-[#043F46] hover:bg-[#DCECEF]"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-[#0E7C94]" />
+                      Suivre en direct
+                    </button>
                     {!d.is_verified && (
                       <button
                         type="button"
@@ -742,7 +772,13 @@ export function AdminDashboardView({isSuperAdmin = false}: AdminDashboardViewPro
           )}
 
           {/* === CARTE TEMPS RÉEL (SUPER_ADMIN & ADMIN) === */}
-          {tab === 'map' && <AdminLiveMapPanel isSuperAdmin={isSuperAdmin} />}
+          {tab === 'map' && (
+            <AdminLiveMapPanel
+              isSuperAdmin={isSuperAdmin}
+              initialSelectedId={mapFocusUserId}
+              initialRoleFilter={mapInitialRole}
+            />
+          )}
 
           {/* === CHAMPS PERSONNALISÉS (SUPER_ADMIN) === */}
           {tab === 'fields' && isSuperAdmin && (

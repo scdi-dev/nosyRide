@@ -20,6 +20,8 @@ type RoleFilter = 'ALL' | 'ADMIN' | 'FLEET_MANAGER' | 'DRIVER' | 'CLIENT';
 
 interface AdminLiveMapPanelProps {
   isSuperAdmin: boolean;
+  initialSelectedId?: string | null;
+  initialRoleFilter?: RoleFilter;
 }
 
 function formatAgo(iso: string): string {
@@ -32,15 +34,31 @@ function formatAgo(iso: string): string {
   return formatDateTimeFR(iso);
 }
 
-export function AdminLiveMapPanel({isSuperAdmin}: AdminLiveMapPanelProps) {
+export function AdminLiveMapPanel({
+  isSuperAdmin,
+  initialSelectedId = null,
+  initialRoleFilter = 'ALL',
+}: AdminLiveMapPanelProps) {
   const [locations, setLocations] = useState<LiveUserLocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>(initialRoleFilter);
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
   const debounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (initialSelectedId) setSelectedId(initialSelectedId);
+  }, [initialSelectedId]);
+
+  useEffect(() => {
+    if (initialRoleFilter) {
+      setRoleFilter(
+        !isSuperAdmin && initialRoleFilter === 'ADMIN' ? 'ALL' : initialRoleFilter,
+      );
+    }
+  }, [initialRoleFilter, isSuperAdmin]);
 
   const loadLocations = useCallback(
     async (silent = false) => {
@@ -100,7 +118,7 @@ export function AdminLiveMapPanel({isSuperAdmin}: AdminLiveMapPanelProps) {
 
     const interval = window.setInterval(() => {
       void loadLocations(true);
-    }, 15000);
+    }, 10000);
 
     return () => {
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
@@ -184,12 +202,12 @@ export function AdminLiveMapPanel({isSuperAdmin}: AdminLiveMapPanelProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DCE6E9] bg-white p-4">
         <div>
           <h2 className="font-display text-base font-bold text-[#0F2027]">
-            Carte temps réel des utilisateurs
+            Suivi GPS temps réel des chauffeurs & utilisateurs
           </h2>
           <p className="text-xs text-[#667B83]">
             {isSuperAdmin
-              ? 'Localisez en direct les administrateurs, flottes, chauffeurs et clients sur une carte gratuite sans clé API.'
-              : 'Localisez en direct les flottes, chauffeurs et clients sur une carte gratuite sans clé API.'}
+              ? 'Suivez en direct les chauffeurs, administrateurs, gestionnaires de flotte et clients sur carte interactive gratuite.'
+              : 'Suivez en direct les chauffeurs, gestionnaires de flotte et clients sur carte interactive gratuite.'}
           </p>
         </div>
         <button
@@ -370,7 +388,11 @@ export function AdminLiveMapPanel({isSuperAdmin}: AdminLiveMapPanelProps) {
                 </p>
                 <p className="mt-0.5 font-mono text-[10px] text-[#667B83]">
                   {selected.lat.toFixed(5)}, {selected.lng.toFixed(5)}
-                  {selected.accuracy_m ? ` · ±${Math.round(selected.accuracy_m)} m` : ''} ·{' '}
+                  {selected.accuracy_m ? ` · ±${Math.round(selected.accuracy_m)} m` : ''}
+                  {typeof selected.speed_kmh === 'number' && selected.speed_kmh >= 1
+                    ? ` · ${Math.round(selected.speed_kmh)} km/h`
+                    : ''}
+                  {' · '}
                   {formatAgo(selected.updated_at)}
                 </p>
               </div>

@@ -1,6 +1,6 @@
 # Supabase — NosyRide (Production)
 
-Ce dossier contient le schéma PostgreSQL complet de production (19 migrations versionnées, ou fichier consolidé `supabase/nosyride_all_migrations.sql`) et l'Edge Function `payment-webhook`.
+Ce dossier contient le schéma PostgreSQL complet de production (20 migrations versionnées, ou fichier consolidé `supabase/nosyride_all_migrations.sql`) et l'Edge Function `payment-webhook`.
 
 ## Déploiement en production
 
@@ -8,7 +8,7 @@ Ce dossier contient le schéma PostgreSQL complet de production (19 migrations v
    ```bash
    supabase link --project-ref <VOTRE_PROJECT_REF>
    ```
-2. Appliquer les 19 migrations (jusqu’à `20261231000019_fleet_workflow_live_map.sql`, ou exécuter `supabase/nosyride_all_migrations.sql` dans SQL Editor) :
+2. Appliquer les 20 migrations (jusqu’à `20261231000020_driver_own_vehicle.sql`, ou exécuter `supabase/nosyride_all_migrations.sql` dans SQL Editor) :
    ```bash
    supabase db push
    ```
