@@ -1,0 +1,6 @@
+{
+  "name": "nosyRide",
+  "description": "Application mobile de mobilité et réservation de courses à Madagascar, installable en PWA sur Android et iPhone.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
